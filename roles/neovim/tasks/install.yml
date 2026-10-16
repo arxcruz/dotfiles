@@ -31,7 +31,11 @@
   when: not nvim_repo.stat.exists
 
 - name: Create neovim virtualenv
-  shell: virtualenv -p `which python3` "{{ ansible_facts.user_dir }}/.virtualenvs/neovim"
+  # Use the stdlib venv so pip matches the interpreter; virtualenv's bundled
+  # pip 24.0 crashes on Python 3.15.
+  shell: python3 -m venv "{{ ansible_facts.user_dir }}/.virtualenvs/neovim"
+  args:
+    creates: "{{ ansible_facts.user_dir }}/.virtualenvs/neovim/bin/pip3"
 
 - name: Setup neovim python bindigns
   pip:
