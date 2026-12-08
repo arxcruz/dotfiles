@@ -2,16 +2,15 @@
 # Defaults for fish role
 
 # Playbooks that don't load vars/hosts/*.yml (desktop.yml, run.yml,
-# server.yml) fall back to the work-style profile, keeping claudew/claudep.
+# server.yml) fall back to the work-style profile, keeping clauder/claudep.
 machine_profile: work
 
 # Theme configuration
 fish_bat_theme: "Coldark-Dark"
 
-# Claude configuration
-fish_claude_use_vertex: "{{ vault_zsh_claude_use_vertex | default(0) }}"
-fish_cloud_ml_region: "{{ vault_zsh_cloud_ml_region | default('') }}"
-fish_anthropic_vertex_project_id: "{{ vault_zsh_anthropic_vertex_project_id | default('') }}"
+# LLM gateway used by clauder
+fish_llm_gateway_api_key: "{{ vault_zsh_llm_gateway_api_key | default('') }}"
+fish_llm_gateway_base_url: "{{ vault_zsh_llm_gateway_base_url | default('') }}"
 
 # Aliases
 fish_aliases:

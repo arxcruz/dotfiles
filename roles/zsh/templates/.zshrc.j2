@@ -83,19 +83,27 @@ alias cd="z"
 alias vim=nvim
 alias ls="eza --long --color=always --git --icons=always --no-time"
 
-# Claude
-claudew() {
-  CLAUDE_CONFIG_DIR="$HOME/.claude-work" \
-  CLAUDE_CODE_USE_VERTEX={{ zsh_claude_use_vertex }} \
-  CLOUD_ML_REGION={{ zsh_cloud_ml_region }} \
-  ANTHROPIC_VERTEX_PROJECT_ID={{ zsh_anthropic_vertex_project_id }} \
-  claude "$@"
-}
+{% if zsh_llm_gateway_api_key %}
+# Used by opencode
+export LLM_GATEWAY_KEY={{ zsh_llm_gateway_api_key | quote }}
+{% endif %}
 
+# Claude
 claudep() {
   CLAUDE_CONFIG_DIR="$HOME/.claude-personal" \
   env -u CLAUDE_CODE_USE_VERTEX -u CLOUD_ML_REGION -u ANTHROPIC_VERTEX_PROJECT_ID claude "$@"
 }
+
+{% if zsh_llm_gateway_api_key and zsh_llm_gateway_base_url %}
+clauder() {
+  CLAUDE_CONFIG_DIR="$HOME/.claude-gateway" \
+  ANTHROPIC_BASE_URL="{{ zsh_llm_gateway_base_url }}" \
+  ANTHROPIC_API_KEY={{ zsh_llm_gateway_api_key | quote }} \
+  CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1 \
+  CLAUDE_CODE_AUTO_MODE_SERVER=0 \
+  env -u CLAUDE_CODE_USE_VERTEX -u CLOUD_ML_REGION -u ANTHROPIC_VERTEX_PROJECT_ID claude "$@"
+}
+{% endif %}
 
 {% if ansible_facts.system == 'Darwin' %}
 # The next line updates PATH for the Google Cloud SDK.

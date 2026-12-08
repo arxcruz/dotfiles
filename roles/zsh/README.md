@@ -26,7 +26,7 @@ The generated .zshrc includes:
 
 All variables are defined in `defaults/main.yml` and can be overridden in your playbook or inventory.
 
-**Note**: Sensitive variables (Claude configuration) are stored in `vars/vault.yml` and should be encrypted with `ansible-vault`. See the [main README](../../README.md) for vault usage instructions.
+**Note**: Sensitive variables (Claude configuration) are stored in `vars/vault.yml` at the repository root (kept local, ignored by git) and should be encrypted with `ansible-vault`. See the [main README](../../README.md) for vault usage instructions.
 
 ### Available Variables
 
@@ -35,9 +35,8 @@ All variables are defined in `defaults/main.yml` and can be overridden in your p
 | `zsh_workon_home` | `$HOME/.virtualenvs` | Directory for Python virtual environments (virtualenvwrapper) |
 | `zsh_project_home` | `$HOME/Documents/Projects/` | Default directory for projects (virtualenvwrapper) |
 | `zsh_bat_theme` | `Coldark-Dark` | Color theme for bat (syntax highlighting tool) |
-| `zsh_claude_use_vertex` | `{{ vault_zsh_claude_use_vertex }}` | Enable Claude Code Vertex AI integration (from vault) |
-| `zsh_cloud_ml_region` | `{{ vault_zsh_cloud_ml_region }}` | Cloud ML region for Claude Code (from vault) |
-| `zsh_anthropic_vertex_project_id` | `{{ vault_zsh_anthropic_vertex_project_id }}` | Anthropic Vertex project ID (from vault) |
+| `zsh_llm_gateway_api_key` | `{{ vault_zsh_llm_gateway_api_key }}` | API key for `clauder`, also exported as `LLM_GATEWAY_KEY` for opencode; `clauder` is omitted unless the key and URL are both set (from vault) |
+| `zsh_llm_gateway_base_url` | `{{ vault_zsh_llm_gateway_base_url }}` | Gateway URL for `clauder` (from vault) |
 
 ## Example Playbook
 
@@ -72,7 +71,6 @@ All variables are defined in `defaults/main.yml` and can be overridden in your p
     - role: zsh
       vars:
         zsh_project_home: "$HOME/work/projects/"
-        zsh_claude_use_vertex: 0
 
 - hosts: laptop
   roles:

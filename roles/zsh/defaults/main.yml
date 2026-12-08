@@ -15,7 +15,6 @@ zsh_project_home: "$HOME/Documents/Projects/"
 # Theme configuration
 zsh_bat_theme: "Coldark-Dark"
 
-# Claude configuration (sensitive values are in vars/vault.yml)
-zsh_claude_use_vertex: "{{ vault_zsh_claude_use_vertex | default(0) }}"
-zsh_cloud_ml_region: "{{ vault_zsh_cloud_ml_region | default('') }}"
-zsh_anthropic_vertex_project_id: "{{ vault_zsh_anthropic_vertex_project_id | default('') }}"
+# LLM gateway used by clauder (values are in vars/vault.yml)
+zsh_llm_gateway_api_key: "{{ vault_zsh_llm_gateway_api_key | default('') }}"
+zsh_llm_gateway_base_url: "{{ vault_zsh_llm_gateway_base_url | default('') }}"

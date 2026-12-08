@@ -21,3 +21,6 @@ roles/weechat/files/weechat/.weechat/fset.conf
 roles/weechat/files/weechat/.weechat/logger.conf
 roles/weechat/files/weechat/.weechat/script.conf
 run.retry
+
+# Local secrets, never commit
+vars/vault.yml

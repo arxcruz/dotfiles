@@ -79,7 +79,7 @@ Some roles contain sensitive information (API keys, credentials, project IDs) th
 
 ```bash
 # Encrypt a vault file (first time)
-ansible-vault encrypt roles/<role-name>/vars/vault.yml
+ansible-vault encrypt vars/vault.yml
 
 # You'll be prompted to create a vault password
 ```
@@ -88,7 +88,7 @@ ansible-vault encrypt roles/<role-name>/vars/vault.yml
 
 ```bash
 # Edit encrypted vault file
-ansible-vault edit roles/<role-name>/vars/vault.yml
+ansible-vault edit vars/vault.yml
 
 # You'll be prompted for the vault password
 ```

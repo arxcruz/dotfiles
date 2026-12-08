@@ -26,7 +26,8 @@
   template:
     src: .zshrc.j2
     dest: "{{ ansible_facts.user_dir }}/.zshrc"
-    mode: '0644'
+    mode: '0600'
+  diff: false
 
 - name: Deploy other zsh config files
   copy:

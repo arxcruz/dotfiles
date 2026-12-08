@@ -36,12 +36,19 @@ alias {{ alias.name }}="{{ alias.value }}"
 {% endfor %}
 
 {% if machine_profile == 'work' %}
-# Claude
-function claudew
-    env CLAUDE_CONFIG_DIR="$HOME/.claude-work" CLAUDE_CODE_USE_VERTEX={{ fish_claude_use_vertex }} CLOUD_ML_REGION="{{ fish_cloud_ml_region }}" ANTHROPIC_VERTEX_PROJECT_ID="{{ fish_anthropic_vertex_project_id }}" claude $argv
-end
+{% if fish_llm_gateway_api_key %}
+# Used by opencode
+set -gx LLM_GATEWAY_KEY {{ fish_llm_gateway_api_key | quote }}
 
+{% endif %}
+# Claude
 function claudep
     env CLAUDE_CONFIG_DIR="$HOME/.claude-personal" -u CLAUDE_CODE_USE_VERTEX -u CLOUD_ML_REGION -u ANTHROPIC_VERTEX_PROJECT_ID claude $argv
 end
+{% if fish_llm_gateway_api_key and fish_llm_gateway_base_url %}
+
+function clauder
+    env -u CLAUDE_CODE_USE_VERTEX -u CLOUD_ML_REGION -u ANTHROPIC_VERTEX_PROJECT_ID CLAUDE_CONFIG_DIR="$HOME/.claude-gateway" ANTHROPIC_BASE_URL="{{ fish_llm_gateway_base_url }}" ANTHROPIC_API_KEY={{ fish_llm_gateway_api_key | quote }} CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1 CLAUDE_CODE_AUTO_MODE_SERVER=0 claude $argv
+end
+{% endif %}
 {% endif %}

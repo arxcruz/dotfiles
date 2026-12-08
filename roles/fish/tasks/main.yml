@@ -29,7 +29,8 @@
   template:
     src: config.fish.j2
     dest: "{{ ansible_facts.user_dir }}/.config/fish/config.fish"
-    mode: '0644'
+    mode: '0600'
+  diff: false
 
 - name: Deploy oh-my-posh config file
   copy:

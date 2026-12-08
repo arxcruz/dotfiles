@@ -1,0 +1,3 @@
+---
+# Loaded when vars/vault.yml is absent.
+{}
