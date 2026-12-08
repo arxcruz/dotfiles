@@ -1,0 +1,47 @@
+---
+# Reads work secrets from Bitwarden on the machine running Ansible.
+# Needs BW_SESSION from: export BW_SESSION="$(bww unlock --raw)"
+- name: Load work secrets from Bitwarden
+  when:
+    - machine_profile | default('work') == 'work'
+    - not is_server | default(false) | bool
+  block:
+    - name: Read the LLM gateway item
+      command:
+        argv: [bw, get, item, "{{ bitwarden_llm_gateway_item }}", --nointeraction]
+      environment:
+        BITWARDENCLI_APPDATA_DIR: "{{ bitwarden_work_appdata_dir }}"
+      delegate_to: localhost
+      become: false
+      register: bitwarden_llm_gateway
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      no_log: true
+
+    # Stop here rather than deploy shell configs without the secrets
+    - name: Check that Bitwarden returned the item
+      assert:
+        that: bitwarden_llm_gateway.rc == 0
+        quiet: true
+        fail_msg: >-
+          Could not read '{{ bitwarden_llm_gateway_item }}' from the work Bitwarden.
+          Run: export BW_SESSION="$(bww unlock --raw)" && bww sync
+
+    - name: Set the LLM gateway variables
+      set_fact:
+        llm_gateway_api_key: "{{ (bitwarden_llm_gateway.stdout | from_json).login.password | default('', true) }}"
+        llm_gateway_base_url: >-
+          {{ (bitwarden_llm_gateway.stdout | from_json).fields | default([])
+             | selectattr('name', 'equalto', 'base_url')
+             | map(attribute='value') | first | default('', true) }}
+      no_log: true
+
+    - name: Check that the item has a password and a base_url field
+      assert:
+        that:
+          - llm_gateway_api_key | length > 0
+          - llm_gateway_base_url | length > 0
+        quiet: true
+        fail_msg: "'{{ bitwarden_llm_gateway_item }}' needs a password and a custom field named base_url"
+      no_log: false

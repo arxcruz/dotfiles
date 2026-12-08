@@ -26,7 +26,7 @@ The generated .zshrc includes:
 
 All variables are defined in `defaults/main.yml` and can be overridden in your playbook or inventory.
 
-**Note**: Sensitive variables (Claude configuration) are stored in `vars/vault.yml` at the repository root (kept local, ignored by git) and should be encrypted with `ansible-vault`. See the [main README](../../README.md) for vault usage instructions.
+**Note**: The LLM gateway values are read from Bitwarden by the `bitwarden_secrets` role. See the [main README](../../README.md#secrets-from-bitwarden).
 
 ### Available Variables
 
@@ -35,8 +35,8 @@ All variables are defined in `defaults/main.yml` and can be overridden in your p
 | `zsh_workon_home` | `$HOME/.virtualenvs` | Directory for Python virtual environments (virtualenvwrapper) |
 | `zsh_project_home` | `$HOME/Documents/Projects/` | Default directory for projects (virtualenvwrapper) |
 | `zsh_bat_theme` | `Coldark-Dark` | Color theme for bat (syntax highlighting tool) |
-| `zsh_llm_gateway_api_key` | `{{ vault_zsh_llm_gateway_api_key }}` | API key for `clauder`, also exported as `LLM_GATEWAY_KEY` for opencode; `clauder` is omitted unless the key and URL are both set (from vault) |
-| `zsh_llm_gateway_base_url` | `{{ vault_zsh_llm_gateway_base_url }}` | Gateway URL for `clauder` (from vault) |
+| `zsh_llm_gateway_api_key` | `{{ llm_gateway_api_key }}` | API key for `clauder`, also exported as `LLM_GATEWAY_KEY` for opencode; `clauder` is omitted unless the key and URL are both set (from Bitwarden) |
+| `zsh_llm_gateway_base_url` | `{{ llm_gateway_base_url }}` | Gateway URL for `clauder` (from Bitwarden) |
 
 ## Example Playbook
 

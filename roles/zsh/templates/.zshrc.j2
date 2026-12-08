@@ -88,6 +88,26 @@ alias ls="eza --long --color=always --git --icons=always --no-time"
 export LLM_GATEWAY_KEY={{ zsh_llm_gateway_api_key | quote }}
 {% endif %}
 
+# Bitwarden SSH agent. Skipped over SSH so a forwarded agent keeps working.
+if [[ -z "$SSH_CONNECTION" ]]; then
+  for s in "$HOME/.bitwarden-ssh-agent.sock" \
+           "$HOME/Library/Containers/com.bitwarden.desktop/Data/.bitwarden-ssh-agent.sock" \
+           "$HOME/.var/app/com.bitwarden.desktop/data/.bitwarden-ssh-agent.sock" \
+           "$HOME/snap/bitwarden/current/.bitwarden-ssh-agent.sock"; do
+    [[ -S "$s" ]] && export SSH_AUTH_SOCK="$s" && break
+  done
+  unset s
+fi
+
+# Bitwarden CLI: one data directory per account
+bww() {
+  BITWARDENCLI_APPDATA_DIR="$HOME/.config/bitwarden-work" bw "$@"
+}
+
+bwp() {
+  BITWARDENCLI_APPDATA_DIR="$HOME/.config/bitwarden-personal" bw "$@"
+}
+
 # Claude
 claudep() {
   CLAUDE_CONFIG_DIR="$HOME/.claude-personal" \

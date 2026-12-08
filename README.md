@@ -71,53 +71,21 @@ Run it against a remote server (not localhost) by pointing at an inventory with 
 ansible-playbook server.yml -i "your.server.ip," -u your_user --ask-become-pass
 ```
 
-## Using Ansible Vault for Sensitive Data
+## Secrets from Bitwarden
 
-Some roles contain sensitive information (API keys, credentials, project IDs) that should not be stored in plain text. This repository uses Ansible Vault to encrypt sensitive variables.
+No secrets are stored in this repository. On work machines (not servers), the
+`bitwarden_secrets` role reads them from the work Bitwarden account:
 
-### Encrypting a Vault File
+| Item | Password | Custom field |
+|---|---|---|
+| `LLM_Gateway` | API key | `base_url` |
 
-```bash
-# Encrypt a vault file (first time)
-ansible-vault encrypt vars/vault.yml
-
-# You'll be prompted to create a vault password
-```
-
-### Editing Encrypted Vault Files
+Log in once with `bww login`, then unlock before running a playbook:
 
 ```bash
-# Edit encrypted vault file
-ansible-vault edit vars/vault.yml
-
-# You'll be prompted for the vault password
-```
-
-### Running Playbooks with Vault
-
-When you have encrypted vault files, you need to provide the vault password:
-
-```bash
-# Prompt for vault password
-ansible-playbook run.yml --ask-vault-pass --ask-become-pass
-
-# Use a password file
-ansible-playbook run.yml --vault-password-file ~/.vault_pass --ask-become-pass
-
-# Use environment variable
-export ANSIBLE_VAULT_PASSWORD_FILE=~/.vault_pass
-ansible-playbook run.yml --ask-become-pass
-```
-
-### Creating a Vault Password File
-
-```bash
-# Create password file
-echo "your-secure-password" > ~/.vault_pass
-chmod 600 ~/.vault_pass
-
-# Add to .gitignore
-echo ".vault_pass" >> ~/.gitignore
+export BW_SESSION="$(bww unlock --raw)"
+bww sync
+ansible-playbook macos.yml
 ```
 
 ## Configuration

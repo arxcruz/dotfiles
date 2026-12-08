@@ -4,6 +4,15 @@
     path: "{{ lookup('env', 'HOME') }}/.config"
     state: directory
 
+# One Bitwarden CLI data directory per account (see bww and bwp in the shells)
+- name: Ensure Bitwarden CLI data directories exist
+  file:
+    path: "{{ ansible_facts.user_dir }}/.config/{{ item }}"
+    state: directory
+    mode: '0700'
+  loop: "{{ ['bitwarden-personal'] + (['bitwarden-work'] if machine_profile | default('work') == 'work' else []) }}"
+  when: not is_server | default(false) | bool
+
 - include_tasks: system-general.yml
 
 - include_tasks: system-macosx.yml
@@ -14,3 +23,28 @@
   when:
     ansible_facts.system == "Linux"
 
+# Warns only: logging in and enabling the agent are manual steps in the app
+- name: Check the Bitwarden SSH agent
+  when: not is_server | default(false) | bool
+  block:
+    - name: List the keys offered by the Bitwarden SSH agent
+      shell: |
+        for s in "$HOME/.bitwarden-ssh-agent.sock" \
+                 "$HOME/Library/Containers/com.bitwarden.desktop/Data/.bitwarden-ssh-agent.sock" \
+                 "$HOME/.var/app/com.bitwarden.desktop/data/.bitwarden-ssh-agent.sock" \
+                 "$HOME/snap/bitwarden/current/.bitwarden-ssh-agent.sock"; do
+          [ -S "$s" ] && SSH_AUTH_SOCK="$s" exec ssh-add -l
+        done
+        exit 1
+      register: bitwarden_ssh_agent
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      timeout: 30
+
+    - name: Warn when no key is available
+      debug:
+        msg: >-
+          WARNING: the Bitwarden SSH agent offers no key. In the desktop app,
+          unlock your personal account and enable the SSH agent.
+      when: bitwarden_ssh_agent.rc | default(1) != 0

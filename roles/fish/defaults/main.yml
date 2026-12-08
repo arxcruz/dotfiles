@@ -9,8 +9,8 @@ machine_profile: work
 fish_bat_theme: "Coldark-Dark"
 
 # LLM gateway used by clauder
-fish_llm_gateway_api_key: "{{ vault_zsh_llm_gateway_api_key | default('') }}"
-fish_llm_gateway_base_url: "{{ vault_zsh_llm_gateway_base_url | default('') }}"
+fish_llm_gateway_api_key: "{{ llm_gateway_api_key | default('') }}"
+fish_llm_gateway_base_url: "{{ llm_gateway_base_url | default('') }}"
 
 # Aliases
 fish_aliases:

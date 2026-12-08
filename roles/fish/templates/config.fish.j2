@@ -35,7 +35,29 @@ set -gx BAT_THEME "{{ fish_bat_theme }}"
 alias {{ alias.name }}="{{ alias.value }}"
 {% endfor %}
 
+# Bitwarden SSH agent. Skipped over SSH so a forwarded agent keeps working.
+if not set -q SSH_CONNECTION
+    for s in $HOME/.bitwarden-ssh-agent.sock \
+            $HOME/Library/Containers/com.bitwarden.desktop/Data/.bitwarden-ssh-agent.sock \
+            $HOME/.var/app/com.bitwarden.desktop/data/.bitwarden-ssh-agent.sock \
+            $HOME/snap/bitwarden/current/.bitwarden-ssh-agent.sock
+        if test -S $s
+            set -gx SSH_AUTH_SOCK $s
+            break
+        end
+    end
+end
+
+# Bitwarden CLI: one data directory per account
+function bwp
+    env BITWARDENCLI_APPDATA_DIR="$HOME/.config/bitwarden-personal" bw $argv
+end
+
 {% if machine_profile == 'work' %}
+function bww
+    env BITWARDENCLI_APPDATA_DIR="$HOME/.config/bitwarden-work" bw $argv
+end
+
 {% if fish_llm_gateway_api_key %}
 # Used by opencode
 set -gx LLM_GATEWAY_KEY {{ fish_llm_gateway_api_key | quote }}

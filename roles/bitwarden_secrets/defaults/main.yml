@@ -1,0 +1,3 @@
+---
+bitwarden_llm_gateway_item: LLM_Gateway
+bitwarden_work_appdata_dir: "{{ lookup('env', 'HOME') }}/.config/bitwarden-work"

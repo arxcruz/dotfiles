@@ -15,6 +15,6 @@ zsh_project_home: "$HOME/Documents/Projects/"
 # Theme configuration
 zsh_bat_theme: "Coldark-Dark"
 
-# LLM gateway used by clauder (values are in vars/vault.yml)
-zsh_llm_gateway_api_key: "{{ vault_zsh_llm_gateway_api_key | default('') }}"
-zsh_llm_gateway_base_url: "{{ vault_zsh_llm_gateway_base_url | default('') }}"
+# LLM gateway used by clauder (values come from the bitwarden_secrets role)
+zsh_llm_gateway_api_key: "{{ llm_gateway_api_key | default('') }}"
+zsh_llm_gateway_base_url: "{{ llm_gateway_base_url | default('') }}"

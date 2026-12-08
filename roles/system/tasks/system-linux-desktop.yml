@@ -15,6 +15,12 @@
 
 - include_tasks: npm-global.yml
 
+# Fedora and Debian don't package the Bitwarden CLI, so use the npm release
+- name: Install Bitwarden CLI
+  npm:
+    name: "@bitwarden/cli"
+    global: true
+
 - name: Install SmartThings CLI
   npm:
     name: "@smartthings/cli"
