@@ -5,7 +5,7 @@
 # https://github.com/colbymchenry/codegraph
 #
 # No daemon/service: agents launch `codegraph serve --mcp` themselves over
-# stdio, so unlike ai_memory this role has nothing to run persistently.
+# stdio, so this role has nothing to run persistently.
 
 - name: Determine codegraph release OS component
   set_fact:
