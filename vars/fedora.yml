@@ -4,8 +4,8 @@ server_system_packages:
   - gcc
   - git
   - git-review
-  - nodejs
-  - npm
+  - nodejs22-bin
+  - nodejs22-npm-bin
   - ripgrep
   - tmate
   - util-linux-user
@@ -21,8 +21,8 @@ desktop_system_packages:
   - git-review
   - gtk3-immodules
   - gtk3-immodule-xim
-  - nodejs
-  - npm
+  - nodejs22-bin
+  - nodejs22-npm-bin
   - ripgrep
   - tilix
   - tmate
