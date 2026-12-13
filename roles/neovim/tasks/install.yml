@@ -30,12 +30,20 @@
     dest: "{{ ansible_facts.user_dir }}/.config/nvim"
   when: not nvim_repo.stat.exists
 
+- name: Check neovim virtualenv has a working pip
+  # The venv's python symlinks to the system python3, so a Python upgrade
+  # (e.g. 3.14 -> 3.15) leaves it pointing at an interpreter that can't see
+  # the old lib/python3.X/site-packages, pip included.
+  command: "{{ ansible_facts.user_dir }}/.virtualenvs/neovim/bin/python -c 'import pip'"
+  register: nvim_venv_pip
+  changed_when: false
+  failed_when: false
+
 - name: Create neovim virtualenv
   # Use the stdlib venv so pip matches the interpreter; virtualenv's bundled
-  # pip 24.0 crashes on Python 3.15.
-  shell: python3 -m venv "{{ ansible_facts.user_dir }}/.virtualenvs/neovim"
-  args:
-    creates: "{{ ansible_facts.user_dir }}/.virtualenvs/neovim/bin/pip3"
+  # pip 24.0 crashes on Python 3.15. --clear rebuilds a stale venv in place.
+  command: python3 -m venv --clear "{{ ansible_facts.user_dir }}/.virtualenvs/neovim"
+  when: nvim_venv_pip.rc != 0
 
 - name: Setup neovim python bindigns
   pip:
