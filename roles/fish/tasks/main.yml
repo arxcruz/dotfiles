@@ -49,13 +49,22 @@
   become: true
   tags: [privileged]
 
+- name: Read /etc/shells (Darwin)
+  slurp:
+    src: /etc/shells
+  register: etc_shells_darwin
+  when: ansible_facts.system == 'Darwin'
+
+# Only needs root when fish is missing from the list
 - name: Ensure fish is listed in /etc/shells (Darwin)
   lineinfile:
     path: /etc/shells
     line: "{{ fish_path.stdout }}"
   become: true
   tags: [privileged]
-  when: ansible_facts.system == 'Darwin'
+  when:
+    - ansible_facts.system == 'Darwin'
+    - fish_path.stdout not in (etc_shells_darwin.content | b64decode).splitlines()
 
 - name: Check current login shell (Darwin)
   command: dscl . -read /Users/{{ ansible_facts.user_id }} UserShell
