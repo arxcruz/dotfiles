@@ -24,3 +24,7 @@ run.retry
 
 # Local secrets, never commit
 vars/vault.yml
+
+# Router site data holds Wi-Fi passwords, never commit
+roles/flint3/**/site.json
+**/flint3-site*.json

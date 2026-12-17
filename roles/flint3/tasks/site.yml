@@ -1,0 +1,78 @@
+---
+# The router's personal settings (Wi-Fi names and passwords, addresses, static hosts, AdGuard rules,
+# SSH keys) are not in this repository. They are one JSON document, read from a local file if it
+# exists, otherwise from the notes of a Bitwarden item. roles/flint3/files/capture_site.py builds
+# that document from a running router.
+- name: Look for the local site file
+  stat:
+    path: "{{ flint3_site_file }}"
+  register: flint3_site_stat
+  tags: [always]
+
+- name: Read the site data from the local file
+  set_fact:
+    flint3_site: "{{ lookup('file', flint3_site_file) | from_json }}"
+  when: flint3_site_stat.stat.exists
+  no_log: "{{ not flint3_debug }}"
+  tags: [always]
+
+- name: Read the site data from Bitwarden
+  when: not flint3_site_stat.stat.exists
+  tags: [always]
+  block:
+    - name: Read the notes of the Bitwarden item
+      command:
+        argv: [bw, get, notes, "{{ flint3_bitwarden_item }}", --nointeraction]
+      environment:
+        BITWARDENCLI_APPDATA_DIR: "{{ flint3_bitwarden_appdata_dir }}"
+      register: flint3_bitwarden
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      no_log: true
+
+    # Stop here rather than guess at a router's settings
+    - name: Check that Bitwarden returned the item
+      assert:
+        that: flint3_bitwarden.rc == 0
+        quiet: true
+        fail_msg: >-
+          No site data: there is no file at {{ flint3_site_file }} and Bitwarden has no readable
+          '{{ flint3_bitwarden_item }}' item. Unlock it with:
+          export BW_SESSION="$(bwp unlock --raw)" && bwp sync
+          or build the file from a running router with roles/flint3/files/capture_site.py.
+
+    - name: Parse the site data
+      set_fact:
+        flint3_site: "{{ flint3_bitwarden.stdout | from_json }}"
+      no_log: "{{ not flint3_debug }}"
+
+- name: Check the site data has what the role needs
+  assert:
+    that:
+      - flint3_site.lan.ip is defined
+      - flint3_site.lan.netmask is defined
+      - flint3_site.lan.dhcp_start is defined
+      - flint3_site.system.timezone is defined
+      - flint3_site.wifi.country is defined
+      - flint3_site.wifi.networks | length > 0
+      - flint3_site.ssh_authorized_keys | length > 0
+    quiet: true
+    fail_msg: >-
+      The site data is incomplete. It needs lan (ip, netmask, dhcp_start, dhcp_limit, leasetime),
+      system (timezone, zonename), wifi (country, networks), ssh_authorized_keys; wan, hosts, work and
+      adguard are optional. See roles/flint3/README.md.
+  tags: [always]
+
+- name: Work out the values the other tasks share
+  set_fact:
+    flint3_ssh_cmd: "{{ ['ssh'] + flint3_ssh_opts }}"
+    flint3_workport_default_host: "{{ flint3_workport_default_host | default((flint3_site.work | default({})).peers | default([]) | map(attribute='name') | first | default('')) }}"
+    flint3_adguard_desired: >-
+      {{ {'upstream_dns': flint3_adguard_upstreams,
+          'bootstrap_dns': flint3_adguard_bootstrap,
+          'upstream_mode': flint3_adguard_upstream_mode,
+          'filters': flint3_adguard_filters}
+         | combine({'user_rules': flint3_site.adguard.user_rules}
+                   if (flint3_site.adguard | default({})).user_rules is defined else {}) }}
+  tags: [always]

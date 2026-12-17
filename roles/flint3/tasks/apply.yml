@@ -1,0 +1,215 @@
+---
+# Changes the router. Run it from a wired connection: at the end the router restarts its network
+# and Wi-Fi, which may also change its LAN address and the Wi-Fi names and passwords.
+- name: Read the router's current LAN address
+  command:
+    argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'uci -q get network.lan.ipaddr'] }}"
+  register: flint3_current_lan
+  changed_when: false
+  check_mode: false
+  tags: [flint3_uci]
+
+- name: Install the SSH keys
+  command:
+    argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, flint3_install_keys_cmd] }}"
+    stdin: "{{ flint3_site.ssh_authorized_keys | join('\n') }}\n"
+  vars:
+    flint3_install_keys_cmd: >-
+      mkdir -p /etc/dropbear && touch /etc/dropbear/authorized_keys &&
+      chmod 700 /etc/dropbear && chmod 600 /etc/dropbear/authorized_keys &&
+      while IFS= read -r k; do
+      [ -n "$k" ] && { grep -qxF "$k" /etc/dropbear/authorized_keys || { echo "$k" >> /etc/dropbear/authorized_keys; echo added; }; };
+      done; true
+  register: flint3_keys
+  changed_when: "'added' in flint3_keys.stdout"
+  tags: [flint3_ssh]
+
+- name: Write the router's settings (uci)
+  command:
+    argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'sh -s -- apply'] }}"
+    stdin: "{{ lookup('template', 'uci-restore.sh.j2') }}"
+  register: flint3_uci_apply
+  no_log: "{{ not flint3_debug }}"
+  tags: [flint3_uci]
+
+- name: Set up AdGuard Home
+  when: flint3_adguard_enabled | bool
+  tags: [flint3_adguard]
+  block:
+    - name: Make sure AdGuard Home has written its config
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, flint3_wait_cmd] }}"
+      vars:
+        flint3_wait_cmd: >-
+          [ -f /etc/AdGuardHome/config.yaml ] ||
+          { /etc/init.d/adguardhome start >/dev/null 2>&1; i=0;
+          while [ ! -f /etc/AdGuardHome/config.yaml ] && [ "$i" -lt 40 ]; do sleep 1; i=$((i+1)); done; };
+          [ -f /etc/AdGuardHome/config.yaml ] && echo present
+      register: flint3_adguard_present
+      changed_when: false
+      failed_when: "'present' not in flint3_adguard_present.stdout"
+
+    - name: Read AdGuard Home's config
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'cat /etc/AdGuardHome/config.yaml'] }}"
+      register: flint3_adguard_live
+      changed_when: false
+      no_log: true
+
+    - name: Work out what it should be
+      command:
+        argv: "{{ [ansible_playbook_python, '-I', role_path ~ '/files/adguard_patch.py', flint3_adguard_desired | to_json] }}"
+        stdin: "{{ flint3_adguard_live.stdout }}"
+        stdin_add_newline: false
+      register: flint3_adguard_patched
+      changed_when: false
+      no_log: true
+
+    - name: Write it (AdGuard Home is stopped for a moment)
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, flint3_write_cmd] }}"
+        stdin: "{{ flint3_adguard_patched.stdout }}"
+        stdin_add_newline: false
+      vars:
+        flint3_write_cmd: >-
+          cat > /etc/AdGuardHome/config.yaml.new &&
+          { /etc/init.d/adguardhome stop >/dev/null 2>&1;
+          mv /etc/AdGuardHome/config.yaml.new /etc/AdGuardHome/config.yaml;
+          /etc/init.d/adguardhome start >/dev/null 2>&1; true; }
+      when: flint3_adguard_patched.stdout != flint3_adguard_live.stdout
+      no_log: true
+
+- name: Bonjour reflector config
+  tags: [flint3_avahi]
+  block:
+    - name: Read it from the router
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'cat /etc/avahi/avahi-daemon.conf 2>/dev/null'] }}"
+      register: flint3_avahi_live
+      changed_when: false
+
+    - name: Write it
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'cat > /etc/avahi/avahi-daemon.conf'] }}"
+        stdin: "{{ lookup('template', 'avahi-daemon.conf.j2') }}"
+      when: (flint3_avahi_live.stdout | trim) != (lookup('template', 'avahi-daemon.conf.j2') | trim)
+
+- name: workport (temporary ports for the work network)
+  when: flint3_work_enabled | bool
+  tags: [flint3_workport]
+  block:
+    - name: Read it from the router
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'cat /etc/workport 2>/dev/null'] }}"
+      register: flint3_workport_live
+      changed_when: false
+
+    - name: Install it, with its clean-up job and a place in the upgrade keep-list
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, flint3_install_workport_cmd] }}"
+        stdin: "{{ lookup('template', 'workport.j2') }}"
+      vars:
+        flint3_install_workport_cmd: >-
+          cat > /etc/workport && chmod 755 /etc/workport &&
+          { grep -qF '/etc/workport expire' /etc/crontabs/root 2>/dev/null ||
+          echo '*/5 * * * * /etc/workport expire >/dev/null 2>&1' >> /etc/crontabs/root; } &&
+          for f in /etc/workport /etc/workport.db; do grep -qxF "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf; done &&
+          /etc/init.d/cron restart >/dev/null 2>&1; true
+      when: (flint3_workport_live.stdout | trim) != (lookup('template', 'workport.j2') | trim)
+
+- name: Restricted DNS for the work network
+  when: flint3_work_enabled | bool and flint3_work_dns_restricted | bool
+  tags: [flint3_workdns]
+  block:
+    - name: Read its config and service script from the router
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, item] }}"
+      loop:
+        - cat /etc/workdns.conf 2>/dev/null
+        - cat /etc/init.d/workdns 2>/dev/null
+      register: flint3_workdns_live
+      changed_when: false
+
+    - name: Write the config
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'cat > /etc/workdns.conf'] }}"
+        stdin: "{{ lookup('template', 'workdns.conf.j2') }}"
+      register: flint3_workdns_conf
+      when: (flint3_workdns_live.results[0].stdout | trim) != (lookup('template', 'workdns.conf.j2') | trim)
+
+    - name: Write the service script
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'cat > /etc/init.d/workdns'] }}"
+        stdin: "{{ lookup('template', 'workdns.init.j2') }}"
+      register: flint3_workdns_init
+      when: (flint3_workdns_live.results[1].stdout | trim) != (lookup('template', 'workdns.init.j2') | trim)
+
+    - name: Enable it, keep it across firmware upgrades and (re)start it
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, flint3_workdns_start_cmd] }}"
+      vars:
+        flint3_workdns_start_cmd: >-
+          chmod 755 /etc/init.d/workdns;
+          for f in /etc/workdns.conf /etc/init.d/workdns; do grep -qxF "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf; done;
+          /etc/init.d/workdns enable; /etc/init.d/workdns restart >/dev/null 2>&1; true
+      when: flint3_workdns_conf is changed or flint3_workdns_init is changed
+
+- name: Install the workport command on this computer
+  when: flint3_work_enabled | bool and flint3_install_workport_wrapper | bool
+  tags: [flint3_workport]
+  block:
+    - name: Make the folder
+      file:
+        path: "{{ flint3_workport_wrapper_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Install the wrapper
+      template:
+        src: workport-wrapper.j2
+        dest: "{{ flint3_workport_wrapper_dir }}/workport"
+        mode: '0755'
+
+- name: Restart the services that read this configuration
+  tags: [flint3_reload]
+  block:
+    - name: Restart them on the router, detached (this connection may drop)
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, flint3_reload_cmd] }}"
+      vars:
+        flint3_network_cmd: "{{ '/etc/init.d/network restart' if flint3_current_lan.stdout | trim != flint3_site.lan.ip else '/etc/init.d/network reload' }}"
+        flint3_reload_cmd: >-
+          setsid sh -c "sleep 2; {{ flint3_network_cmd }}; sleep 5;
+          /etc/init.d/firewall reload; /etc/init.d/dnsmasq restart; /etc/init.d/avahi-daemon restart;
+          /etc/init.d/adguardhome restart; wifi reload" >/tmp/flint3-reload.log 2>&1 </dev/null &
+          sleep 6; echo started
+      register: flint3_reload
+      changed_when: "'started' in flint3_reload.stdout"
+
+    - name: Wait for the router to come back
+      command:
+        argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_site.lan.ip, 'echo flint3-ok'] }}"
+      register: flint3_back
+      until: flint3_back.rc == 0
+      retries: 40
+      delay: 6
+      changed_when: false
+      failed_when: false
+
+    - name: Say if it did not come back
+      assert:
+        that: flint3_back.rc == 0
+        quiet: true
+        fail_msg: >-
+          The router did not answer at {{ flint3_site.lan.ip }} within four minutes. If its LAN address changed,
+          this computer needs a new address from it: reconnect the cable or renew the DHCP lease, then run
+          the role again in verify mode to see how far it got.
+
+- name: Talk to the router at its final address from here on
+  set_fact:
+    flint3_address: "{{ flint3_site.lan.ip }}"
+  tags: [flint3_reload]
+
+- name: Check the result
+  include_tasks: verify.yml
+  tags: [flint3_verify, flint3_reload]

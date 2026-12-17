@@ -29,6 +29,7 @@ This repository uses Ansible roles to deploy and manage dotfiles. This approach 
 | `bind9` | Disables DNS recursion (prevents open-resolver abuse) |
 | `fail2ban` | Ban-time/recidive-jail hardening on top of the package defaults |
 | `unattended_upgrades` | Ensures security updates actually auto-apply |
+| `flint3` | Restores or checks a GL.iNet (Flint 3) router: Wi-Fi, DHCP, DNS, AdGuard Home, an isolated work network (run with `router.yml`) |
 
 ## Prerequisites
 
@@ -63,6 +64,7 @@ ansible-playbook run.yml -i "localhost," --connection=local --ask-become-pass
 - `run.yml` - Main playbook that runs all roles
 - `desktop.yml` - Desktop-specific configuration
 - `macos.yml` - macOS-specific configuration
+- `router.yml` - Restores or checks the GL.iNet router's configuration over SSH (see [roles/flint3](roles/flint3/README.md); run it with `ANSIBLE_BECOME_ASK_PASS=false`)
 - `server.yml` - Server hardening: firewall, MariaDB/BIND lockdown, fail2ban tuning, unattended-upgrades, legacy package purge, SSH hardening
 
 Run it against a remote server (not localhost) by pointing at an inventory with that host, e.g.:

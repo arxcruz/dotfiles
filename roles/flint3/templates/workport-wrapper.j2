@@ -1,0 +1,12 @@
+#!/bin/bash
+# workport - open or close ad-hoc ports between the isolated work network and a machine on the main
+# network. It runs /etc/workport on the router over SSH (key from your SSH agent). Managed by the
+# flint3 Ansible role.
+#
+#   workport open 8000                 work laptop -> {{ flint3_workport_default_host }}:8000, closes after {{ flint3_workport_default_hours }} h
+#   workport open 3000 HOST --hours 2  another machine, 2 hours
+#   workport open 9000 --in            the other way round
+#   workport list | close PORT | closeall
+args=""
+for a in "$@"; do args+=" $(printf '%q' "$a")"; done
+exec ssh -o BatchMode=yes -o ConnectTimeout=6 root@{{ flint3_site.lan.ip }} "/etc/workport$args"

@@ -1,0 +1,147 @@
+#!/bin/sh
+# Rendered by the flint3 Ansible role and run on the router with `sh -s -- apply|verify`.
+# Idempotent: it sets what the role manages and leaves everything else alone.
+#   verify: works on a scratch copy of the config and prints, for each file, what the router has
+#           ("@@@ live") and what the role would make of it ("@@@ want"). Nothing is changed.
+#   apply:  edits and commits /etc/config. Reloading services is a separate step.
+{% set site = flint3_site %}
+{% set peers = (site.work | default({})).peers | default([]) %}
+{% set files = ['system', 'network', 'dhcp', 'firewall', 'wireless', 'dropbear', 'adguardhome'] %}
+{% macro put(file, id, type, opts) %}
+u set {{ file }}.{{ id }}={{ type }}
+{% for key, value in opts.items() %}
+{% if value is iterable and value is not string %}
+u -q delete {{ file }}.{{ id }}.{{ key }}
+{% for item in value %}
+u add_list {{ file }}.{{ id }}.{{ key }}={{ item | string | quote }}
+{% endfor %}
+{% else %}
+u set {{ file }}.{{ id }}.{{ key }}={{ value | string | quote }}
+{% endif %}
+{% endfor %}
+{% endmacro %}
+
+MODE="${1:-verify}"
+SAVE="/tmp/flint3-save.$$"
+CFG=/etc/config
+mkdir -p "$SAVE"
+if [ "$MODE" = verify ]; then
+  CFG="/tmp/flint3-verify.$$"
+  mkdir -p "$CFG"
+  for f in {{ files | join(' ') }}; do [ -f "/etc/config/$f" ] && cp "/etc/config/$f" "$CFG/$f"; done
+fi
+u() { uci -c "$CFG" -t "$SAVE" "$@"; }
+trap 'rm -rf "$SAVE"; [ "$MODE" = verify ] && rm -rf "$CFG"' EXIT
+
+# ---- system
+u set system.@system[0].timezone={{ site.system.timezone | quote }}
+u set system.@system[0].zonename={{ site.system.zonename | quote }}
+
+# ---- network: LAN, WAN and the isolated work network
+u set network.lan.ipaddr={{ site.lan.ip | quote }}
+u set network.lan.netmask={{ site.lan.netmask | quote }}
+{% if (site.wan | default({})).proto | default('dhcp') == 'static' %}
+u set network.wan.proto=static
+u set network.wan.ipaddr={{ site.wan.ip | quote }}
+u set network.wan.netmask={{ site.wan.netmask | quote }}
+u set network.wan.gateway={{ site.wan.gateway | quote }}
+u set network.wan.dns={{ site.wan.dns | quote }}
+u set network.wan.peerdns=0
+{% else %}
+u set network.wan.proto=dhcp
+{% endif %}
+{% if flint3_work_enabled %}
+{{ put('network', 'dev_work', 'device', {'name': 'br-work', 'type': 'bridge', 'bridge_empty': '1'}) }}
+{{ put('network', 'work', 'interface', {'device': 'br-work', 'proto': 'static', 'ipaddr': flint3_work_ip, 'netmask': flint3_work_netmask, 'force_link': '1'}) }}
+{% endif %}
+
+# ---- dhcp: address pools and static leases (the role owns the list of static hosts)
+u set dhcp.lan.start={{ site.lan.dhcp_start | string | quote }}
+u set dhcp.lan.limit={{ site.lan.dhcp_limit | string | quote }}
+u set dhcp.lan.leasetime={{ site.lan.leasetime | quote }}
+{% if flint3_work_enabled %}
+{{ put('dhcp', 'work', 'dhcp', {'interface': 'work', 'start': flint3_work_dhcp.start, 'limit': flint3_work_dhcp.limit, 'leasetime': flint3_work_dhcp.leasetime, 'dhcpv4': 'server', 'dhcpv6': 'disabled', 'ra': 'disabled', 'force': '1'}) }}
+{% endif %}
+while u -q get 'dhcp.@host[0]' >/dev/null 2>&1; do u delete 'dhcp.@host[0]'; done
+{% for host in site.hosts | default([]) %}
+{{ put('dhcp', 'host_' ~ (host.name | regex_replace('[^A-Za-z0-9_]', '_')), 'host', {'name': host.name, 'ip': host.ip, 'network': 'lan', 'mac': host.macs}) }}
+{% endfor %}
+
+# ---- firewall: the work zone. Only sections named work_* are touched.
+{% set keep = [] %}
+{% if flint3_work_enabled %}
+{{ put('firewall', 'work_zone', 'zone', {'name': 'work', 'network': 'work', 'input': 'REJECT', 'output': 'ACCEPT', 'forward': 'REJECT'}) }}
+{{ put('firewall', 'work_fwd_wan', 'forwarding', {'src': 'work', 'dest': 'wan'}) }}
+{{ put('firewall', 'work_dhcp', 'rule', {'name': 'Work-Allow-DHCP', 'src': 'work', 'proto': 'udp', 'dest_port': '67-68', 'target': 'ACCEPT'}) }}
+{% if flint3_work_dns_restricted %}
+{# DNS lookups to the router are quietly handed to the restricted resolver (workdns), which knows
+   only the peers: nothing about the rest of the network can be learned through DNS. #}
+{{ put('firewall', 'work_dns', 'rule', {'name': 'Work-Allow-DNS', 'src': 'work', 'proto': 'tcp udp', 'dest_port': flint3_work_dns_port, 'target': 'ACCEPT'}) }}
+{{ put('firewall', 'work_dns_redirect', 'redirect', {'name': 'Work-DNS-to-restricted-resolver', 'src': 'work', 'src_dip': flint3_work_ip, 'src_dport': '53', 'proto': 'tcp udp', 'dest_port': flint3_work_dns_port, 'target': 'DNAT'}) }}
+{% set _ = keep.append('work_dns_redirect') %}
+{% else %}
+{{ put('firewall', 'work_dns', 'rule', {'name': 'Work-Allow-DNS', 'src': 'work', 'proto': 'tcp udp', 'dest_port': '53', 'target': 'ACCEPT'}) }}
+{% endif %}
+{{ put('firewall', 'work_ping', 'rule', {'name': 'Work-Allow-Ping', 'src': 'work', 'proto': 'icmp', 'icmp_type': 'echo-request', 'family': 'ipv4', 'target': 'ACCEPT'}) }}
+{{ put('firewall', 'work_mdns', 'rule', {'name': 'Work-Allow-mDNS', 'src': 'work', 'proto': 'udp', 'dest_port': '5353', 'target': 'ACCEPT'}) }}
+{% set _ = keep.extend(['work_zone', 'work_fwd_wan', 'work_dhcp', 'work_dns', 'work_ping', 'work_mdns']) %}
+{% for range in flint3_work_blocked_ranges %}
+{{ put('firewall', 'work_blk' ~ loop.index, 'rule', {'name': 'Work-Block-Private-' ~ loop.index, 'src': 'work', 'dest': 'wan', 'dest_ip': range, 'proto': 'all', 'target': 'REJECT'}) }}
+{% set _ = keep.append('work_blk' ~ loop.index) %}
+{% endfor %}
+{% for peer in peers %}
+{{ put('firewall', 'work_' ~ peer.name ~ '_out', 'rule', {'name': 'Work-to-' ~ peer.name ~ '-ANY', 'src': 'work', 'dest': 'lan', 'dest_ip': peer.ip, 'proto': 'all', 'target': 'ACCEPT'}) }}
+{{ put('firewall', 'work_' ~ peer.name ~ '_in', 'rule', {'name': peer.name | capitalize ~ '-to-work-ANY', 'src': 'lan', 'src_ip': peer.ip, 'dest': 'work', 'proto': 'all', 'target': 'ACCEPT'}) }}
+{% set _ = keep.extend(['work_' ~ peer.name ~ '_out', 'work_' ~ peer.name ~ '_in']) %}
+{% endfor %}
+{% endif %}
+# remove work_* sections this role no longer wants (a peer taken out of the site data, say)
+KEEP=" {{ keep | join(' ') }} "
+for s in $(u show firewall 2>/dev/null | sed -n 's/^firewall\.\(work_[A-Za-z0-9_]*\)=.*/\1/p'); do
+  case "$KEEP" in *" $s "*) ;; *) u delete "firewall.$s" ;; esac
+done
+
+# ---- wireless: radios, then the SSIDs
+{% for radio, o in flint3_radios.items() %}
+if u -q get wireless.{{ radio }} >/dev/null 2>&1; then
+  u set wireless.{{ radio }}.country={{ site.wifi.country | quote }}
+  u set wireless.{{ radio }}.channel={{ o.channel | string | quote }}
+  u set wireless.{{ radio }}.htmode={{ o.htmode | quote }}
+  u set wireless.{{ radio }}.txpower={{ o.txpower | string | quote }}
+else
+  echo "flint3: radio {{ radio }} is missing on this router, skipped" >&2
+fi
+{% endfor %}
+{% for section, o in flint3_wifi_ifaces.items() %}
+{% if section in site.wifi.networks and (flint3_work_enabled or not section.startswith('work')) %}
+{% set net = site.wifi.networks[section] %}
+{% if o.create | default(false) %}
+{{ put('wireless', section, 'wifi-iface', o.options | combine({'ssid': net.ssid, 'key': net.key})) }}
+{% else %}
+if u -q get wireless.{{ section }} >/dev/null 2>&1; then
+{{ put('wireless', section, 'wifi-iface', o.options | combine({'ssid': net.ssid, 'key': net.key})) }}
+else
+  echo "flint3: wireless.{{ section }} is missing on this router, skipped" >&2
+fi
+{% endif %}
+{% endif %}
+{% endfor %}
+
+# ---- AdGuard Home on, and SSH
+{% if flint3_adguard_enabled %}
+u set adguardhome.config.enabled=1
+u set adguardhome.config.dns_enabled=1
+{% endif %}
+u set dropbear.@dropbear[0].PasswordAuth={{ flint3_ssh_password_auth | quote }}
+u set dropbear.@dropbear[0].RootPasswordAuth={{ flint3_ssh_root_password_auth | quote }}
+
+# ---- result
+if [ "$MODE" = verify ]; then
+  for f in {{ files | join(' ') }}; do
+    echo "@@@ live $f"; uci export "$f" 2>/dev/null
+    echo "@@@ want $f"; u export "$f" 2>/dev/null
+  done
+else
+  for f in {{ files | join(' ') }}; do u commit "$f"; done
+  echo "flint3: configuration written"
+fi

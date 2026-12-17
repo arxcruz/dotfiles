@@ -1,0 +1,20 @@
+# The only DNS server the isolated work network can reach (see the flint3 role).
+# It knows its peers and nothing else: names and addresses on the main network get "no such name".
+port={{ flint3_work_dns_port }}
+listen-address={{ flint3_work_ip }}
+bind-dynamic
+no-resolv
+no-hosts
+domain-needed
+bogus-priv
+local=/lan/
+{% for peer in (flint3_site.work | default({})).peers | default([]) %}
+address=/{{ peer.name }}/{{ peer.ip }}
+address=/{{ peer.name }}.lan/{{ peer.ip }}
+{% endfor %}
+# Everything else goes to AdGuard Home (blocklists, encrypted upstreams), as before.
+server=127.0.0.1#3053
+cache-size=1000
+user=dnsmasq
+group=dnsmasq
+pid-file=/var/run/workdns.pid

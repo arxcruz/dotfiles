@@ -1,0 +1,13 @@
+---
+# GL.iNet router (Flint 3): restore its configuration, or check that it still matches.
+#
+#   ansible-playbook router.yml                         # verify: report differences, change nothing
+#   ansible-playbook router.yml -e flint3_mode=apply    # change the router
+#
+# Runs on this computer and talks to the router over SSH. See roles/flint3/README.md.
+- name: GL.iNet router configuration
+  hosts: localhost
+  gather_facts: false
+
+  roles:
+    - { role: 'flint3', tags: ['flint3'] }

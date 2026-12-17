@@ -1,0 +1,36 @@
+[server]
+#host-name=foo
+#domain-name=local
+use-ipv4=yes
+use-ipv6=yes
+check-response-ttl=no
+use-iff-running=no
+{% if flint3_work_enabled %}
+allow-interfaces=br-lan,br-work
+{% endif %}
+
+[publish]
+publish-addresses=yes
+publish-hinfo=yes
+publish-workstation=no
+publish-domain=yes
+#publish-dns-servers=192.168.1.1
+#publish-resolv-conf-dns-servers=yes
+
+[reflector]
+{% if flint3_work_enabled and flint3_work_mdns_filters | length > 0 %}
+enable-reflector=yes
+reflect-filters={{ flint3_work_mdns_filters | join(',') }}
+{% else %}
+enable-reflector=no
+{% endif %}
+reflect-ipv=no
+
+[rlimits]
+#rlimit-as=
+rlimit-core=0
+rlimit-data=4194304
+rlimit-fsize=0
+rlimit-nofile=30
+rlimit-stack=4194304
+rlimit-nproc=3

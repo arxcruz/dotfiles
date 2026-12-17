@@ -1,0 +1,132 @@
+#!/bin/sh
+# workport - open/close ad-hoc firewall holes between the 'work' network and a LAN machine.
+# Installed on the router at /etc/workport by the flint3 Ansible role. Run it from your computer with the
+# `workport` wrapper (it calls this over SSH). Rules it adds are temporary: they close by themselves.
+#
+#   workport open PORT [HOST] [--hours N] [--udp] [--in]
+#   workport list
+#   workport close PORT
+#   workport closeall
+#   workport expire        (cron, every 5 min)
+#
+# Default: work laptop -> HOST (default {{ flint3_workport_default_host }}), TCP, closes after {{ flint3_workport_default_hours }} h.
+# --in: reverse direction, LAN HOST -> a listener on the work laptop.
+# HOST must be a device on the main LAN ({{ flint3_site.lan.ip.split('.')[:3] | join('.') }}.x). Router management is never opened.
+
+DB=/etc/workport.db
+DEF_HOST={{ flint3_workport_default_host | quote }}
+DEF_HOURS={{ flint3_workport_default_hours }}
+MAX_HOURS=24
+touch "$DB"
+
+now()  { date +%s; }
+die()  { echo "workport: $*" >&2; exit 1; }
+apply(){ uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1; }
+
+ROUTER_IP=$(uci -q get network.lan.ipaddr)
+LAN_PREFIX=${ROUTER_IP%.*}
+LAN_RE=$(echo "$LAN_PREFIX" | sed 's/\./\\./g')
+
+resolve() {
+  r=""
+  case "$1" in
+    ""|*[!0-9.]*)
+      # A name: first the static hosts (they have a fixed address even while the machine is off),
+      # then whatever DNS knows from DHCP leases.
+      echo "$1" | grep -Eq '^[A-Za-z0-9_-]+$' || die "'$1' is not a valid host name"
+      sec=$(uci -q show dhcp | sed -n "s/^\\(dhcp\\.[^.]*\\)\\.name='$1'\$/\\1/p" | head -1)
+      [ -n "$sec" ] && r=$(uci -q get "$sec.ip")
+      [ -n "$r" ] || r=$(nslookup "$1" 127.0.0.1 2>/dev/null | grep -v '127\.0\.0\.1' | grep -oE "${LAN_RE}\.[0-9]+" | head -1) ;;
+    *) r="$1" ;;
+  esac
+  echo "$r" | grep -Eq "^${LAN_RE}\.([0-9]{1,3})$" || die "'$1' is not a device on the main LAN (${LAN_PREFIX}.x)"
+  [ "$r" = "$ROUTER_IP" ] && die "refusing to open anything towards the router itself"
+  echo "$r"
+}
+
+remove_entry() {  # $1 = rule name
+  uci -q delete "firewall.$1"
+  grep -v "^$1 " "$DB" > "$DB.tmp"; mv "$DB.tmp" "$DB"
+}
+
+cmd="$1"; [ -n "$1" ] && shift
+case "$cmd" in
+  open)
+    port=""; host=""; hours=$DEF_HOURS; proto=tcp; dir=out
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --hours) hours="$2"; shift ;;
+        --udp)   proto=udp ;;
+        --in)    dir=in ;;
+        -*)      die "unknown option $1" ;;
+        *)       if [ -z "$port" ]; then port="$1"; elif [ -z "$host" ]; then host="$1"; else die "too many arguments"; fi ;;
+      esac
+      shift
+    done
+    [ -n "$port" ] || die "usage: workport open PORT [HOST] [--hours N] [--udp] [--in]"
+    echo "$port" | grep -Eq '^[0-9]{1,5}(-[0-9]{1,5})?$' || die "bad port '$port'"
+    lo=${port%-*}; hi=${port#*-}
+    [ "$lo" -ge 1 ] && [ "$hi" -le 65535 ] && [ "$lo" -le "$hi" ] || die "port out of range"
+    [ $((hi - lo)) -le 50 ] || die "port range too wide (max 50 ports)"
+    echo "$hours" | grep -Eq '^[0-9]{1,2}$' && [ "$hours" -ge 1 ] && [ "$hours" -le "$MAX_HOURS" ] || die "--hours must be 1-$MAX_HOURS"
+    ip=$(resolve "${host:-$DEF_HOST}") || exit 1
+    tag=$(echo "${dir}_${proto}_${ip}_${port}" | tr '.-' '__')
+    name="wp_$tag"
+    exp=$(( $(now) + hours * 3600 ))
+    if ! uci -q get "firewall.$name" >/dev/null; then
+      uci set "firewall.$name=rule"
+      uci set "firewall.$name.name=WP-$dir-$proto-$ip-$port"
+      uci set "firewall.$name.proto=$proto"
+      uci set "firewall.$name.dest_port=$port"
+      uci set "firewall.$name.target=ACCEPT"
+      if [ "$dir" = out ]; then
+        uci set "firewall.$name.src=work"; uci set "firewall.$name.dest=lan"; uci set "firewall.$name.dest_ip=$ip"
+      else
+        uci set "firewall.$name.src=lan";  uci set "firewall.$name.dest=work"; uci set "firewall.$name.src_ip=$ip"
+      fi
+    fi
+    grep -v "^$name " "$DB" > "$DB.tmp"; echo "$name $exp $dir $proto $ip $port" >> "$DB.tmp"; mv "$DB.tmp" "$DB"
+    apply
+    if [ "$dir" = out ]; then echo "opened: work -> $ip $proto/$port for ${hours}h"; else echo "opened: $ip -> work laptop $proto/$port for ${hours}h"; fi
+    ;;
+  list)
+    {% for peer in flint3_site.work.peers | default([]) %}
+    echo "permanent: work <-> {{ peer.name }} ({{ peer.ip }}): everything, both directions"
+{% else %}
+    echo "permanent: none"
+{% endfor %}
+    n=0
+    while read -r name exp dir proto ip port; do
+      [ -z "$name" ] && continue
+      left=$(( exp - $(now) ))
+      if [ "$left" -le 0 ]; then ls_="expired, cleanup pending"; else ls_="$((left/3600))h$(( (left%3600)/60 ))m left"; fi
+      if [ "$dir" = out ]; then echo "  work -> $ip $proto/$port ($ls_)"; else echo "  $ip -> work $proto/$port ($ls_)"; fi
+      n=1
+    done < "$DB"
+    [ "$n" = 0 ] && echo "no temporary ports open"
+    ;;
+  close)
+    port="$1"; [ -n "$port" ] || die "usage: workport close PORT"
+    hit=0
+    while read -r name exp dir proto ip p; do
+      [ "$p" = "$port" ] && { remove_entry "$name"; hit=1; echo "closed $dir $proto/$p ($ip)"; }
+    done < "$DB"
+    [ "$hit" = 1 ] && apply || echo "nothing open on port $port"
+    ;;
+  closeall)
+    hit=0
+    while read -r name rest; do [ -n "$name" ] && { remove_entry "$name"; hit=1; }; done < "$DB"
+    [ "$hit" = 1 ] && { apply; echo "all temporary ports closed"; } || echo "no temporary ports open"
+    ;;
+  expire)
+    hit=0; t=$(now)
+    while read -r name exp rest; do
+      [ -n "$name" ] && [ "$exp" -le "$t" ] && { remove_entry "$name"; hit=1; }
+    done < "$DB"
+    [ "$hit" = 1 ] && apply
+    ;;
+  *)
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac

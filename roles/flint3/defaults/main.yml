@@ -1,0 +1,132 @@
+---
+# Nothing personal in this file: the repository is public. Wi-Fi names and passwords, addresses,
+# static hosts, AdGuard custom rules and SSH keys come from the "site data", read from
+# flint3_site_file or from a Bitwarden item (see the README).
+
+# apply changes the router; verify (the default) only reports where it differs from this role.
+flint3_mode: verify
+# Stop with an error when verify finds a difference.
+flint3_fail_on_drift: false
+# Set after a factory reset: the router has new SSH host keys, so forget the old ones.
+flint3_after_reset: false
+# Show command output that is hidden by default because it can contain Wi-Fi passwords.
+flint3_debug: false
+
+flint3_site_file: "{{ lookup('env', 'HOME') }}/.config/flint3/site.json"
+flint3_bitwarden_item: Flint3
+# Same convention as the bwp shell function: the personal account's data directory.
+flint3_bitwarden_appdata_dir: "{{ lookup('env', 'HOME') }}/.config/bitwarden-personal"
+
+# Where a freshly reset GL.iNet router answers, tried after the address in the site data.
+flint3_factory_address: 192.168.8.1
+flint3_known_hosts: "{{ lookup('env', 'HOME') }}/.config/flint3/known_hosts"
+flint3_ssh_opts:
+  - -o
+  - BatchMode=yes
+  - -o
+  - ConnectTimeout=6
+  - -o
+  - "UserKnownHostsFile={{ flint3_known_hosts }}"
+  - -o
+  - StrictHostKeyChecking=accept-new
+
+# Dropbear. The role does not turn password login off unless you set these to "off".
+flint3_ssh_password_auth: "on"
+flint3_ssh_root_password_auth: "on"
+
+# Install the `workport` command on this machine (it runs the router's /etc/workport over SSH).
+flint3_install_workport_wrapper: true
+flint3_workport_wrapper_dir: "{{ lookup('env', 'HOME') }}/.local/bin"
+flint3_workport_default_hours: 4
+
+# ---------------------------------------------------------------- radios
+# Fixed channels and the widths chosen after testing: 5 GHz at 80 MHz stays on non-DFS channels
+# (36-48), 2.4 GHz at 20 MHz, 6 GHz left on auto at 320 MHz.
+flint3_radios:
+  wifi0: { channel: "6", htmode: HT20, txpower: "30" }
+  wifi1: { channel: "36", htmode: HT80, txpower: "30" }
+  wifi2: { channel: auto, htmode: HT320, txpower: "30" }
+
+# The SSIDs. `ssid` and `key` of each come from the site data; the rest is fixed here.
+# Sections that the firmware creates are only changed; the work_* ones are created.
+flint3_wifi_ifaces:
+  wifi2g: { options: { encryption: psk2+ccmp, sae: "0", no_beacon_rsnxe: "1" } }
+  wifi5g: { options: { encryption: psk2+ccmp, sae: "1", no_beacon_rsnxe: "0" } }
+  wifi6g: { options: { encryption: ccmp, sae: "1", sae_pwe: "1", no_beacon_rsnxe: "0" } }
+  wlanmld2g: { options: { encryption: ccmp, sae: "1", no_beacon_rsnxe: "0" } }
+  wlanmld5g: { options: { encryption: ccmp, sae: "1", no_beacon_rsnxe: "0" } }
+  wlanmld6g: { options: { encryption: ccmp, sae: "1", no_beacon_rsnxe: "0" } }
+  work5g:
+    create: true
+    options:
+      device: wifi1
+      network: work
+      mode: ap
+      ifname: wlan17
+      macaddr: "02:57:45:00:00:05"
+      encryption: psk2+ccmp
+      sae: "1"
+      no_beacon_rsnxe: "0"
+      isolate: "1"
+      wds: "1"
+      hidden: "0"
+      random_bssid: "1"
+      notify_mgmt_frames: "1"
+      disabled: "0"
+  work6g:
+    create: true
+    options:
+      device: wifi2
+      network: work
+      mode: ap
+      ifname: wlan24
+      macaddr: "02:57:45:00:00:06"
+      encryption: ccmp
+      sae: "1"
+      sae_pwe: "1"
+      no_beacon_rsnxe: "0"
+      isolate: "1"
+      wds: "1"
+      hidden: "0"
+      random_bssid: "1"
+      notify_mgmt_frames: "1"
+      disabled: "0"
+
+# ---------------------------------------------------------------- isolated "work" network
+# A separate subnet and firewall zone for a machine you don't want to see the rest of the network.
+# It can reach the internet and the router's DHCP, DNS and ping, nothing else on this router, and
+# only the "peers" in the site data (both directions, any port). The private ranges below are
+# blocked towards the router's WAN side so it can't reach an upstream router's network either.
+flint3_work_enabled: true
+flint3_work_ip: 192.168.20.1
+flint3_work_netmask: 255.255.255.0
+flint3_work_dhcp: { start: "100", limit: "100", leasetime: 12h }
+flint3_work_blocked_ranges: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+# The work network's DNS lookups are handed to a second, tiny resolver that knows only the peers
+# (names and reverse lookups for everything else on the main network get "no such name"), and sends the
+# rest to AdGuard Home. Without it the router's own resolver would tell the work network the name of
+# every device on the main network. The port must differ from the main resolver's 53.
+flint3_work_dns_restricted: true
+flint3_work_dns_port: 5354
+# Bonjour passed between the main and the work network, and only for these service types.
+flint3_work_mdns_filters: [_edgedeck._tcp.local, _edgedeck-kbd._tcp.local]
+
+# ---------------------------------------------------------------- AdGuard Home
+flint3_adguard_enabled: true
+# The first entry is the firmware's own rule that keeps local names going to dnsmasq.
+flint3_adguard_upstreams:
+  - "[/lan/]127.0.0.1:53"
+  - tls://dns.quad9.net
+  - tls://one.one.one.one
+flint3_adguard_bootstrap: [9.9.9.10, 149.112.112.10, "2620:fe::10", "2620:fe::fe:10"]
+flint3_adguard_upstream_mode: load_balance
+# Enabled block lists (public). Lists the router doesn't have yet are added.
+flint3_adguard_filters:
+  - { name: AdGuard DNS filter, url: "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt" }
+  - { name: AdGuard DNS filter, url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt" }
+  - { name: "HaGeZi's Pro++ Blocklist", url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_51.txt" }
+  - { name: "HaGeZi's Anti-Piracy Blocklist", url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_46.txt" }
+  - { name: "HaGeZi's Ultimate Blocklist", url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_49.txt" }
+  - { name: AdGuard DNS Popup Hosts filter, url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_59.txt" }
+  - { name: "HaGeZi's Samsung Tracker Blocklist", url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_61.txt" }
+  - { name: "HaGeZi's Windows/Office Tracker Blocklist", url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_63.txt" }

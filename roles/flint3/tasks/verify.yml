@@ -1,0 +1,104 @@
+---
+# Read only. Compares the router with what this role would make of it and says where they differ.
+# The router's settings are checked on a scratch copy of its config, so nothing is changed.
+- name: Compare the router's settings with this role
+  command:
+    argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'sh -s -- verify'] }}"
+    stdin: "{{ lookup('template', 'uci-restore.sh.j2') }}"
+  register: flint3_uci_verify
+  changed_when: false
+  check_mode: false
+  no_log: "{{ not flint3_debug }}"
+  tags: [flint3_verify]
+
+- name: List the settings that differ
+  command:
+    argv: ["{{ ansible_playbook_python }}", -I, "{{ role_path }}/files/compare_uci.py"]
+    stdin: "{{ flint3_uci_verify.stdout }}"
+  register: flint3_uci_diff
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [flint3_verify]
+
+- name: Read AdGuard Home's config
+  command:
+    argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'cat /etc/AdGuardHome/config.yaml 2>/dev/null'] }}"
+  register: flint3_adguard_live
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  tags: [flint3_verify]
+
+- name: Work out what AdGuard Home's config should be
+  command:
+    argv: "{{ [ansible_playbook_python, '-I', role_path ~ '/files/adguard_patch.py', flint3_adguard_desired | to_json] }}"
+    stdin: "{{ flint3_adguard_live.stdout }}"
+    stdin_add_newline: false
+  register: flint3_adguard_patched
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  when: flint3_adguard_live.stdout | length > 0
+  tags: [flint3_verify]
+
+- name: Read the files the role puts on the router
+  command:
+    argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, item.path_cmd] }}"
+  loop: >-
+    {{ [{'name': 'Bonjour config', 'path_cmd': 'cat /etc/avahi/avahi-daemon.conf 2>/dev/null', 'want': lookup('template', 'avahi-daemon.conf.j2')},
+        {'name': 'workport script', 'path_cmd': 'cat /etc/workport 2>/dev/null', 'want': lookup('template', 'workport.j2')}]
+       + ([{'name': 'work DNS config', 'path_cmd': 'cat /etc/workdns.conf 2>/dev/null', 'want': lookup('template', 'workdns.conf.j2')},
+           {'name': 'work DNS service', 'path_cmd': 'cat /etc/init.d/workdns 2>/dev/null', 'want': lookup('template', 'workdns.init.j2')}]
+          if flint3_work_enabled | bool and flint3_work_dns_restricted | bool else []) }}
+  loop_control:
+    label: "{{ item.name }}"
+  register: flint3_files_live
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [flint3_verify]
+
+- name: Check the SSH keys are on the router
+  command:
+    argv: "{{ flint3_ssh_cmd + ['root@' ~ flint3_address, 'grep -cxF -f - /etc/dropbear/authorized_keys'] }}"
+    stdin: "{{ flint3_site.ssh_authorized_keys | join('\n') }}\n"
+  register: flint3_keys_live
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [flint3_verify]
+
+- name: Work out where the router differs
+  set_fact:
+    flint3_drift_json: >-
+      {%- set out = [] -%}
+      {%- if flint3_uci_diff.rc != 0 -%}{%- set _ = out.append('router settings') -%}{%- endif -%}
+      {%- if flint3_adguard_live.stdout | length == 0 or (flint3_adguard_patched.stdout | default('')) != flint3_adguard_live.stdout -%}
+        {%- set _ = out.append('AdGuard Home config') -%}
+      {%- endif -%}
+      {%- for r in flint3_files_live.results -%}
+        {%- if (r.stdout | trim) != (r.item.want | trim) -%}{%- set _ = out.append(r.item.name) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- if (flint3_keys_live.stdout | default('0') | int) < (flint3_site.ssh_authorized_keys | length) -%}{%- set _ = out.append('SSH keys') -%}{%- endif -%}
+      {{ out | to_json }}
+  tags: [flint3_verify]
+
+- name: Show what differs
+  debug:
+    msg: >-
+      {{ ['Router settings: ' ~ ('in sync' if flint3_uci_diff.rc == 0 else 'DIFFER')]
+         + (flint3_uci_diff.stdout_lines | reject('search', ': in sync$') | list)
+         + ['Overall: ' ~ ('everything matches the role' if (flint3_drift_json | from_json) | length == 0
+                           else 'differs in ' ~ ((flint3_drift_json | from_json) | join(', ')))] }}
+  tags: [flint3_verify]
+
+- name: Fail when asked to and something differs
+  assert:
+    that: (flint3_drift_json | from_json) | length == 0
+    quiet: true
+    fail_msg: "The router differs from the role: {{ (flint3_drift_json | from_json) | join(', ') }}"
+  when: flint3_fail_on_drift | bool
+  tags: [flint3_verify]

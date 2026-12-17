@@ -1,0 +1,51 @@
+---
+# Finds the router: at the address in the site data, or where a freshly reset one answers. Uses the
+# SSH key from your agent (Bitwarden's, here). A reset router has no key yet, so the first time is
+# done by hand once, see the README.
+- name: Make sure the folder for the router's SSH host keys exists
+  file:
+    path: "{{ flint3_known_hosts | dirname }}"
+    state: directory
+    mode: '0700'
+  tags: [always]
+
+- name: Forget the router's old SSH host keys (it was reset)
+  command:
+    argv: [ssh-keygen, -R, "{{ item }}", -f, "{{ flint3_known_hosts }}"]
+  loop: "{{ [flint3_site.lan.ip, flint3_factory_address] | unique }}"
+  when: flint3_after_reset | bool
+  changed_when: false
+  failed_when: false
+  tags: [always]
+
+- name: Look for the router
+  command:
+    argv: "{{ flint3_ssh_cmd + ['root@' ~ item, 'echo flint3-ok'] }}"
+  loop: "{{ [flint3_site.lan.ip, flint3_factory_address] | unique }}"
+  register: flint3_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [always]
+
+- name: Use the first address that answered
+  set_fact:
+    flint3_address: "{{ flint3_probe.results | selectattr('rc', 'equalto', 0) | map(attribute='item') | first | default('') }}"
+  tags: [always]
+
+- name: Check the router answered
+  assert:
+    that: flint3_address | length > 0
+    quiet: true
+    fail_msg: >-
+      No router answered over SSH at {{ flint3_site.lan.ip }} or {{ flint3_factory_address }}.
+      If it is reachable but was just reset, it has no SSH key of yours yet: run once
+      ssh-add -L | ssh root@{{ flint3_factory_address }} 'mkdir -p /etc/dropbear && cat >> /etc/dropbear/authorized_keys && chmod 600 /etc/dropbear/authorized_keys && chmod 700 /etc/dropbear'
+      (it asks for the admin password you set), and run again with -e flint3_after_reset=true
+      so the router's new host key is accepted. Last error: {{ flint3_probe.results | map(attribute='stderr') | join(' | ') | truncate(300) }}
+  tags: [always]
+
+- name: Say where the router is
+  debug:
+    msg: "Router found at {{ flint3_address }}{{ ' (factory address: it has not been set up yet)' if flint3_address != flint3_site.lan.ip else '' }}"
+  tags: [always]

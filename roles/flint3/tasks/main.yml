@@ -1,0 +1,19 @@
+---
+# Restores or checks a GL.iNet (OpenWrt) router's configuration from this role and your site data.
+# Runs on the machine running Ansible and talks to the router over SSH, so the router needs no Python.
+# flint3_mode=verify (the default) only reports differences; flint3_mode=apply changes the router.
+- name: Check the mode
+  assert:
+    that: flint3_mode in ['apply', 'verify']
+    quiet: true
+    fail_msg: "flint3_mode is '{{ flint3_mode }}': use verify or apply"
+  tags: [always]
+
+- import_tasks: site.yml
+- import_tasks: connect.yml
+
+- import_tasks: verify.yml
+  when: flint3_mode == 'verify'
+
+- import_tasks: apply.yml
+  when: flint3_mode == 'apply'

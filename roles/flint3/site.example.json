@@ -1,0 +1,26 @@
+{
+  "router": { "address": "192.168.1.1" },
+  "system": { "timezone": "UTC0", "zonename": "UTC" },
+  "lan": { "ip": "192.168.1.1", "netmask": "255.255.255.0", "dhcp_start": 100, "dhcp_limit": 150, "leasetime": "12h" },
+  "wan": { "proto": "static", "ip": "192.168.0.2", "netmask": "255.255.255.0", "gateway": "192.168.0.1", "dns": "192.168.0.1" },
+  "wifi": {
+    "country": "US",
+    "networks": {
+      "wifi2g": { "ssid": "Home-2.4", "key": "change-me" },
+      "wifi5g": { "ssid": "Home-5", "key": "change-me" },
+      "wifi6g": { "ssid": "Home-6", "key": "change-me" },
+      "wlanmld2g": { "ssid": "Home-MLO", "key": "change-me" },
+      "wlanmld5g": { "ssid": "Home-MLO", "key": "change-me" },
+      "wlanmld6g": { "ssid": "Home-MLO", "key": "change-me" },
+      "work5g": { "ssid": "Work", "key": "change-me" },
+      "work6g": { "ssid": "Work", "key": "change-me" }
+    }
+  },
+  "hosts": [
+    { "name": "desktop", "ip": "192.168.1.20", "macs": ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"] },
+    { "name": "printer", "ip": "192.168.1.30", "macs": ["AA:BB:CC:DD:EE:03"] }
+  ],
+  "work": { "peers": [ { "name": "desktop", "ip": "192.168.1.20" } ] },
+  "ssh_authorized_keys": [ "ssh-ed25519 AAAA... you@example" ],
+  "adguard": { "user_rules": [ "||ads.example.com^" ] }
+}
