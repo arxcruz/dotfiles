@@ -21,8 +21,48 @@ source "$HOME/.antidote/antidote.zsh"
 
 antidote load
 
-# Oh-my-posh
-eval "$(oh-my-posh init zsh --config $HOME/.oh-my-posh.omp.toml)"
+# Starship
+if (( $+commands[starship] )); then
+  eval "$(starship init zsh)"
+
+  # Exported so starship's custom modules can see the last exit status.
+  # Must run first in precmd, while $? is still the command's status.
+  __prompt_ran=0
+  __prompt_preexec() { __prompt_ran=1 }
+  __prompt_precmd() {
+    local s=$?
+    if (( __prompt_ran )); then export PROMPT_LAST_STATUS=$s; else export PROMPT_LAST_STATUS=0; fi
+    __prompt_ran=0
+    return $s
+  }
+  preexec_functions+=(__prompt_preexec)
+  precmd_functions=(__prompt_precmd $precmd_functions)
+
+  # Transient prompt: collapse the previous prompt to just the folder name
+  zle-line-init() {
+    emulate -L zsh
+    [[ $CONTEXT == start ]] || return 0
+    while true; do
+      zle .recursive-edit
+      local -i ret=$?
+      [[ $ret == 0 && $KEYS == $'\4' ]] || break
+      [[ -o ignore_eof ]] || exit 0
+    done
+    local saved_prompt=$PROMPT saved_rprompt=$RPROMPT
+    PROMPT=$'%F{#F3AE35}\ue0b6%f%K{#F3AE35}%F{#262B44} %1~ %f%k%F{#F3AE35}\ue0b0%f '
+    RPROMPT=''
+    zle .reset-prompt
+    PROMPT=$saved_prompt
+    RPROMPT=$saved_rprompt
+    if (( ret )); then
+      zle .send-break
+    else
+      zle .accept-line
+    fi
+    return ret
+  }
+  zle -N zle-line-init
+fi
 
 {% if ansible_facts.system == 'Darwin' %}
 # macOS specific configuration

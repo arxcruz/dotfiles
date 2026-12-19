@@ -17,6 +17,7 @@
     - { role: 'codegraph', tags: ['codegraph', 'aitools'] }
     - { role: 'neovim', tags: ['neovim'] }
     - { role: 'tmux', tags: ['tmux'] }
+    - { role: 'starship', tags: ['starship'] }
     - { role: 'fish', tags: ['fish'] }
     - { role: 'iptables', tags: ['iptables', 'firewall'] }
     - { role: 'fail2ban', tags: ['fail2ban'] }

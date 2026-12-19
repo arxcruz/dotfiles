@@ -15,5 +15,6 @@
     - { role: 'codegraph', tags: ['codegraph', 'aitools'] }
     - { role: 'neovim', tags: ['neovim'] }
     - { role: 'tmux', tags: ['tmux'] }
+    - { role: 'starship', tags: ['starship'] }
     - { role: 'zsh', tags: ['zsh'], when: machine_profile == 'work' }
     - { role: 'fish', tags: ['fish'], when: machine_profile == 'personal' }

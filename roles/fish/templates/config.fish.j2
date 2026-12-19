@@ -1,9 +1,27 @@
 set -gx PATH $PATH $HOME/.local/bin $HOME/bin
 set -gx PATH $PATH ~/.npm-global/bin
 
-# Oh-my-posh
-if command -q oh-my-posh
-    oh-my-posh init fish --config $HOME/.oh-my-posh.omp.toml | source
+# Starship
+if command -q starship
+    # Collapse previous prompts to just the folder name
+    function starship_transient_prompt_func
+        set -l p (string replace -r "^$HOME" '~' -- $PWD)
+        if test "$p" != '/' -a "$p" != '~'
+            set p (path basename -- $p)
+        end
+        set_color F3AE35; echo -n \ue0b6
+        set_color -b F3AE35 262B44; echo -n " $p "
+        set_color normal; set_color F3AE35; echo -n \ue0b0
+        set_color normal; echo -n ' '
+    end
+    function starship_transient_rprompt_func
+    end
+    # Exported so starship's custom modules can see the last exit status
+    function __prompt_last_status --on-event fish_prompt
+        set -gx PROMPT_LAST_STATUS $status
+    end
+    starship init fish | source
+    enable_transience
 end
 
 # Zoxide

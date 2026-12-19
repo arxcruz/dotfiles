@@ -14,6 +14,7 @@
     - { role: 'codegraph', tags: ['codegraph', 'aitools'] }
     - { role: 'neovim', tags: ['neovim'] }
     - { role: 'tmux', tags: ['tmux'] }
+    - { role: 'starship', tags: ['starship'] }
     - { role: 'fish', tags: ['fish'] }
     - { role: 'streamdeck', tags: ['streamdeck'] }
     - { role: 'zsa', tags: ['zsa', 'moonlander', 'keyboard'] }

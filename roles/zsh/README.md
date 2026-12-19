@@ -1,6 +1,6 @@
 # Zsh Role
 
-This Ansible role installs and configures Zsh with a modern shell setup including antidote plugin manager, oh-my-posh prompt, fzf fuzzy finder, and various productivity tools.
+This Ansible role installs and configures Zsh with a modern shell setup including antidote plugin manager, fzf fuzzy finder, and various productivity tools.
 
 ## Description
 
@@ -8,14 +8,13 @@ The role performs the following tasks:
 - Installs Zsh and related packages across different operating systems (Linux, macOS)
 - Downloads and configures antidote plugin manager
 - Deploys OS-specific .zshrc configuration from Jinja2 template
-- Deploys additional Zsh configuration files (.zshenv, .zsh_plugins.txt, .oh-my-posh.omp.toml)
+- Deploys additional Zsh configuration files (.zshenv, .zsh_plugins.txt)
 - Sets Zsh as the default shell (Linux only)
 
 The generated .zshrc includes:
 - PATH configuration
 - Zsh completion system
 - Antidote plugin manager integration
-- Oh-my-posh prompt theme
 - Virtualenvwrapper setup
 - FZF (fuzzy finder) with custom keybindings and previews
 - Zoxide (smart cd alternative)

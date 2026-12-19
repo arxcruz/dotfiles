@@ -19,8 +19,9 @@ This repository uses Ansible roles to deploy and manage dotfiles. This approach 
 | `system` | System-level configuration and packages (desktop and server) |
 | `neovim` | Neovim text editor configuration |
 | `tmux` | Terminal multiplexer configuration |
-| `zsh` | Zsh shell with modern tools (fzf, zoxide, antidote, oh-my-posh) |
-| `fish` | Fish shell configuration with oh-my-posh |
+| `starship` | Starship prompt (shared by fish and zsh) |
+| `zsh` | Zsh shell with modern tools (fzf, zoxide, antidote) |
+| `fish` | Fish shell configuration |
 | `firewall` | UFW firewall configuration (desktop) |
 | `streamdeck` | Stream Deck scripts for monitor management |
 | `zsa` | ZSA keyboard (ErgoDox/Moonlander) udev rules |
